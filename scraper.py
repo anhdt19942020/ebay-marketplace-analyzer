@@ -129,7 +129,7 @@ class eBayScraper(BaseActor):
             paginated_url = f"{search_url}&_pgn={page}"
 
             # Fetcher is synchronous, not async
-                try:
+            try:
                     fetcher = Fetcher(proxy=proxy)
                     logger.info(f"Fetching page {page}: {paginated_url}")
 
@@ -179,10 +179,10 @@ class eBayScraper(BaseActor):
                     if proxy and self.proxy_manager:
                         self.proxy_manager.report_success(proxy)
 
-                except Exception as e:
-                    if proxy and self.proxy_manager:
-                        self.proxy_manager.report_failure(proxy)
-                    raise
+            except Exception as e:
+                if proxy and self.proxy_manager:
+                    self.proxy_manager.report_failure(proxy)
+                raise
 
         return listings[:max_listings]
 

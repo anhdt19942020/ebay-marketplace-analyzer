@@ -13,12 +13,13 @@ async def main():
         "2": {"name": "Gaming Laptops", "input": {"search_query": "gaming laptop", "min_price": 500, "max_price": 2000, "max_listings": 30}},
         "3": {"name": "Vintage Watches (sold)", "input": {"search_query": "vintage watches", "sold_listings": True, "max_listings": 25}},
         "4": {"name": "Free Shipping Electronics", "input": {"search_query": "electronics", "shipping": "free", "max_listings": 40}},
+        "5": {"name": "3D Basketball Jersey (sold)", "input": {"search_query": "3d basketball jersey", "sold_listings": True, "max_listings": 100}},
     }
 
     print("\n" + "="*60 + "\neBay Marketplace Analyzer\n" + "="*60)
     print("\nSelect an example:"), [print(f"  {k}. {v['name']}") for k, v in examples.items()]
 
-    choice = input("\nChoice (1-4): ").strip()
+    choice = input("\nChoice (1-5): ").strip()
     input_data = examples.get(choice, examples["1"])["input"]
     print(f"\nScraping: {input_data}\n")
 
