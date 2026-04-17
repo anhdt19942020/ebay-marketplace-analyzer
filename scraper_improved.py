@@ -30,6 +30,7 @@ class eBayListing(BaseModel):
     item_id: str
     title: str
     price: float
+    currency: str = "USD"
     shipping_cost: float = 0.0
     condition: str = "Unknown"
     seller: SellerInfo
@@ -206,6 +207,12 @@ class ImprovedeBayScraper:
 
             item_id = item_match.group(1)
 
+            # Debug: Check if item_id exists in prices_data
+            if item_id not in prices_data:
+                logger.debug(f"[ID MISMATCH] Item {item_id} not in prices_data")
+                if len(prices_data) > 0:
+                    logger.debug(f"[SAMPLE IDs] Available: {list(prices_data.keys())[:3]}")
+
             # Get title - check link text first, then full card text
             title = link.get_text(strip=True)
             if not title or len(title) < 3:
@@ -226,14 +233,56 @@ class ImprovedeBayScraper:
 
             # Get price from prices_data (most reliable)
             price = 0.0
+            currency = "USD"
+
             if item_id in prices_data:
                 price_text = prices_data[item_id]
                 price_match = re.search(r'\$\s*([\d,.]+)', price_text)
                 if price_match:
                     try:
                         price = float(price_match.group(1).replace(',', ''))
+                        currency = "USD"
+                        logger.debug(f"[PRICE MATCH] Item {item_id}: ${price:.2f} from JS")
                     except:
                         pass
+
+            # Fallback: Extract price directly from HTML card if not found in JS data
+            if price == 0.0:
+                price_span = card.find('span', class_='s-card__price')
+                if price_span:
+                    price_text = price_span.get_text(strip=True)
+
+                    # Detect currency
+                    if 'VND' in price_text.upper():
+                        currency = "VND"
+                        price_match = re.search(r'([\d,]+(?:\.\d{2})?)', price_text)
+                        if price_match:
+                            try:
+                                price = float(price_match.group(1).replace(',', ''))
+                                logger.debug(f"[HTML FALLBACK] Item {item_id}: {price:,.0f} VND from HTML")
+                            except:
+                                pass
+                    elif 'CNY' in price_text.upper():
+                        currency = "CNY"
+                        price_match = re.search(r'¥\s*([\d,]+(?:\.\d{2})?)', price_text)
+                        if price_match:
+                            try:
+                                price = float(price_match.group(1).replace(',', ''))
+                            except:
+                                pass
+                    elif '$' in price_text:
+                        currency = "USD"
+                        price_match = re.search(r'\$\s*([\d,]+(?:\.\d{2})?)', price_text)
+                        if price_match:
+                            try:
+                                extracted_price = float(price_match.group(1).replace(',', ''))
+                                if extracted_price < 100000:
+                                    price = extracted_price
+                                    logger.debug(f"[HTML FALLBACK] Item {item_id}: ${price:.2f} from HTML")
+                                else:
+                                    logger.debug(f"[PRICE IGNORED] Item {item_id}: Price too high")
+                            except:
+                                pass
 
             # Get condition
             condition = "Used"
@@ -278,6 +327,7 @@ class ImprovedeBayScraper:
                 item_id=item_id,
                 title=title[:100],
                 price=price,
+                currency=currency,
                 shipping_cost=shipping_cost,
                 condition=condition,
                 seller=SellerInfo(username=seller_name, rating=seller_rating),
@@ -444,6 +494,7 @@ class ImprovedeBayScraper:
                     "item_id": listing.item_id,
                     "title": listing.title,
                     "price": listing.price,
+                    "currency": listing.currency,
                     "condition": listing.condition,
                     "shipping_cost": listing.shipping_cost,
                     "seller": {
@@ -470,15 +521,18 @@ class ImprovedeBayScraper:
             with open(filepath, 'w', newline='', encoding='utf-8') as f:
                 writer = csv.writer(f)
                 writer.writerow([
-                    "Item ID", "Title", "Price", "Condition",
+                    "Item ID", "Title", "Price", "Currency", "Condition",
                     "Shipping Cost", "Seller", "Seller Rating", "URL"
                 ])
 
                 for listing in listings:
+                    price_str = f"{listing.price:.2f}" if listing.price > 0 else "N/A"
+                    currency_symbol = "$" if listing.currency == "USD" else listing.currency
                     writer.writerow([
                         listing.item_id,
                         listing.title,
-                        f"${listing.price:.2f}" if listing.price > 0 else "N/A",
+                        price_str,
+                        listing.currency,
                         listing.condition,
                         f"${listing.shipping_cost:.2f}" if listing.shipping_cost > 0 else "FREE",
                         listing.seller.username,
@@ -506,18 +560,19 @@ async def test_scraper():
     print(f"\n[SUCCESS] Found {len(listings)} listings\n")
 
     if listings:
-        print("=" * 130)
-        print(f"{'Title':<50} {'Price':<12} {'Condition':<15} {'Shipping':<12} {'Seller':<20}")
-        print("=" * 130)
+        print("=" * 150)
+        print(f"{'Title':<50} {'Price':<15} {'Curr':<6} {'Condition':<12} {'Shipping':<10} {'Seller':<20}")
+        print("=" * 150)
 
         for listing in listings:
             title = listing.title[:47]
-            price = f"${listing.price:.2f}" if listing.price > 0 else "N/A"
-            condition = listing.condition[:12]
+            price = f"{listing.price:,.0f}" if listing.price > 0 else "N/A"
+            currency = listing.currency
+            condition = listing.condition[:10]
             shipping = f"${listing.shipping_cost:.2f}" if listing.shipping_cost > 0 else "FREE"
             seller = listing.seller.username[:17] if listing.seller.username else "Unknown"
 
-            print(f"{title:<50} {price:<12} {condition:<15} {shipping:<12} {seller:<20}")
+            print(f"{title:<50} {price:>14} {currency:<6} {condition:<12} {shipping:<10} {seller:<20}")
 
         print("=" * 130)
 
